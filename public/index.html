@@ -428,7 +428,7 @@ function dailyDetails(daily, i) {
   const details = node('div', null, 'day-details');
   const chance = daily.precipitation_probability_max[i];
   const summary = condition(daily.weather_code[i])[0];
-  details.append(node('p', Number.isFinite(chance) ? summary + ' with a ' + percent(chance) + ' chance of precipitation.' : summary + '.'));
+  details.append(node('p', Number.isFinite(chance) ? summary + '. ' + percent(chance) + ' chance of precipitation.' : summary + '.'));
   const rain = daily.rain_sum[i];
   const showers = daily.showers_sum[i];
   const totalRain = Number.isFinite(rain) && Number.isFinite(showers) ? rain + showers : null;
