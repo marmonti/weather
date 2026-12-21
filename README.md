@@ -1,15 +1,20 @@
 # Weather
 
 A mobile-friendly weather page with current conditions, an hourly forecast for
-the next 24 hours, and 7- and 14-day forecasts. Search by city or postal code,
-or allow your browser to use device location. A first visit shows Nashua, NH,
-when location access has not already been granted.
+the next 24 hours, and 7- and 14-day forecasts. Daily rows show maximum
+sustained wind and open to show snow and rain totals and gusts. Forecast
+times and the automatic seasonal palette follow the location shown.
+Search by city or postal code, or allow your browser to use device location.
+A first visit shows Nashua, NH, when location access has not already been
+granted.
 
 The app uses Open-Meteo for forecasts and GeoNames location results via
-Open-Meteo's geocoding endpoint. Requests go directly from the browser to
-Open-Meteo. The app rounds device coordinates to two decimal places before
-requesting a forecast. Unit preferences and manually selected places are
-saved in the browser. Device coordinates are not saved.
+Open-Meteo's geocoding endpoint. Device location uses Photon and OpenStreetMap
+to display the detected town or city. The browser sends coordinates rounded
+to two decimal places directly to Open-Meteo and Photon. A forecast is still
+available if the town or city lookup fails. Unit preferences and manually
+selected places are saved in the browser. Device coordinates are not saved to
+browser storage.
 
 ## Develop locally
 

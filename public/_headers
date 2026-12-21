@@ -1,5 +1,5 @@
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.open-meteo.com https://geocoding-api.open-meteo.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.open-meteo.com https://geocoding-api.open-meteo.com https://photon.komoot.io/reverse; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
   Permissions-Policy: geolocation=(self)
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
