@@ -9,6 +9,7 @@
 <style>
 :root {
   color-scheme: light;
+  overscroll-behavior-y: none;
   --page: #f2f5f4;
   --ink: #172b28;
   --muted: #526661;
@@ -85,6 +86,7 @@ main { padding-block: 28px 16px; }
 .feedback { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
 .feedback:empty { display: none; }
 .error { color: #8c2e29; }
+.pull-status { position: fixed; z-index: 6; pointer-events: none; top: 12px; left: 50%; transform: translateX(-50%); padding: 9px 15px; border-radius: 24px; background: #fff; border: 1px solid var(--line); box-shadow: 0 3px 10px #193b2f26; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .retry { margin-bottom: 14px; }
 .load { min-height: 240px; display: grid; place-items: center; background: #fff; border: 1px solid var(--line); border-radius: 21px; color: var(--muted); }
 .overview { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; }
@@ -184,6 +186,7 @@ h2 { font-size: 21px; letter-spacing: -.045em; line-height: 1.2; }
 </style>
 </head>
 <body>
+<div class="pull-status" id="pull-status" aria-hidden="true" hidden></div>
 <header class="top">
   <div class="frame">
     <div class="brand"><span class="brand-mark" aria-hidden="true">☼</span> Weather</div>
@@ -287,6 +290,8 @@ let data, shownPlace, pendingPlace, forecastRequest, searchRequest;
 let lastDeviceLabel;
 let locationAttempt = 0;
 const openDates = new Set();
+const pullThreshold = 72;
+let pullGesture;
 
 function read(key) {
   try { return JSON.parse(localStorage.getItem('weather-' + key)); }
@@ -496,7 +501,7 @@ function renderDaily() {
     return row;
   }));
 }
-async function getJSON(endpoint, params, signal, timeoutMs = 12000) {
+async function getJSON(endpoint, params, signal, {timeoutMs = 12000, cache = 'default'} = {}) {
   const url = new URL(endpoint);
   url.search = new URLSearchParams(params);
   const request = new AbortController();
@@ -505,7 +510,7 @@ async function getJSON(endpoint, params, signal, timeoutMs = 12000) {
   signal.addEventListener('abort', abort, {once: true});
   try {
     if (signal.aborted) abort();
-    const response = await fetch(url, {signal: request.signal});
+    const response = await fetch(url, {signal: request.signal, cache});
     if (!response.ok) throw new Error('Request returned ' + response.status);
     return await response.json();
   } finally {
@@ -519,7 +524,7 @@ async function deviceLabel(lat, lon, signal) {
   try {
     const result = await getJSON(reverseGeocodingBase, {
       lat, lon, layer: 'city', limit: 1, radius: 5, lang: 'en'
-    }, signal, 6500);
+    }, signal, {timeoutMs: 6500});
     const properties = result.features?.[0]?.properties;
     const name = properties?.name;
     if (typeof name !== 'string' || !name.trim()) return null;
@@ -535,7 +540,7 @@ function showMessage(id, message, error = false) {
   $(id).textContent = message;
   $(id).classList.toggle('error', error);
 }
-async function loadForecast(place) {
+async function loadForecast(place, {refresh = false} = {}) {
   forecastRequest?.abort();
   forecastRequest = new AbortController();
   const signal = forecastRequest.signal;
@@ -544,7 +549,7 @@ async function loadForecast(place) {
   $('forecast-ready').textContent = '';
   $('loading').hidden = Boolean(data);
   const target = place.device ? 'your location' : place.name;
-  showMessage('forecast-status', data ? 'Loading weather for ' + target + '…' : '');
+  showMessage('forecast-status', data && !refresh ? 'Loading weather for ' + target + '…' : '');
   try {
     // Send the same rounded coordinates to the forecast and town lookup services.
     const lat = place.lat.toFixed(2);
@@ -552,29 +557,34 @@ async function loadForecast(place) {
     const forecast = getJSON(forecastBase, {
       latitude: lat, longitude: lon, timezone: 'auto',
       forecast_days: 14, current: currentFields, hourly: hourlyFields, daily: dailyFields
-    }, signal);
-    const [result, label] = await Promise.all([forecast, place.device ? deviceLabel(lat, lon, signal) : null]);
+    }, signal, {cache: refresh ? 'reload' : 'default'});
+    const [result, label] = await Promise.all([
+      forecast, place.device && place !== shownPlace ? deviceLabel(lat, lon, signal) : null
+    ]);
     if (signal.aborted) return;
     if (!result.current?.time || !result.hourly?.time?.length || !result.daily?.time?.length) throw new Error('Incomplete forecast');
     shownPlace = label ? {...place, ...label} : place;
     data = result;
-    openDates.clear();
+    if (!refresh) openDates.clear();
     applySeason();
     renderOverview();
-    renderHourly(true);
+    renderHourly(!refresh);
     renderDaily();
     $('forecast').hidden = false;
     if (place.device) save('place', null);
     else if (place !== defaultPlace) save('place', place);
     showMessage('forecast-status', '');
-    $('forecast-ready').textContent = 'Forecast loaded for ' + (label?.name ?? target) + '.';
+    $('forecast-ready').textContent = refresh ? 'Forecast refreshed.' : 'Forecast loaded for ' + (label?.name ?? target) + '.';
   } catch {
     if (signal.aborted) return;
     const message = 'Could not load weather for ' + target + '.';
     showMessage('forecast-status', data ? message + ' Still showing ' + shownPlace.name + '.' : message, true);
     $('retry').hidden = false;
   } finally {
-    if (!signal.aborted) $('loading').hidden = true;
+    if (!signal.aborted) {
+      forecastRequest = null;
+      $('loading').hidden = true;
+    }
   }
 }
 function closeResults() {
@@ -704,6 +714,52 @@ for (const [id, direction] of [['hour-back', -1], ['hour-next', 1]]) {
 }
 $('hourly').addEventListener('scroll', updateArrows, {passive:true});
 window.addEventListener('resize', updateArrows);
+function setPullStatus(message) {
+  $('pull-status').textContent = message;
+  $('pull-status').hidden = !message;
+}
+function clearPullGesture() {
+  if (!pullGesture) return;
+  pullGesture = null;
+  setPullStatus('');
+}
+document.addEventListener('touchstart', (event) => {
+  if (event.touches.length !== 1) {
+    clearPullGesture();
+    return;
+  }
+  if (window.scrollY > 0 || forecastRequest || $('locate').disabled || !pendingPlace ||
+      event.target.closest('input, textarea, select, [contenteditable]')) return;
+  const touch = event.touches[0];
+  pullGesture = {x: touch.clientX, y: touch.clientY, distance: 0, pulling: false};
+}, {passive: true});
+document.addEventListener('touchmove', (event) => {
+  if (!pullGesture) return;
+  const touch = event.touches[0];
+  const down = touch.clientY - pullGesture.y;
+  const sideways = Math.abs(touch.clientX - pullGesture.x);
+  if (!pullGesture.pulling) {
+    if (Math.max(Math.abs(down), sideways) < 8) return;
+    if (down <= sideways || window.scrollY > 0 || !event.cancelable) {
+      clearPullGesture();
+      return;
+    }
+    pullGesture.pulling = true;
+  }
+  if (event.cancelable) event.preventDefault();
+  pullGesture.distance = down;
+  setPullStatus(down >= pullThreshold ? 'Release to refresh' : 'Pull down to refresh');
+}, {passive: false});
+document.addEventListener('touchend', async () => {
+  if (!pullGesture) return;
+  const shouldRefresh = pullGesture.distance >= pullThreshold;
+  clearPullGesture();
+  if (!shouldRefresh || forecastRequest || $('locate').disabled) return;
+  setPullStatus('Refreshing forecast…');
+  await loadForecast(shownPlace ?? pendingPlace, {refresh: true});
+  setPullStatus('');
+}, {passive: true});
+document.addEventListener('touchcancel', clearPullGesture, {passive: true});
 async function start() {
   updateButtons();
   const saved = read('place');
@@ -713,7 +769,7 @@ async function start() {
   }
   const initialAttempt = locationAttempt;
   const permission = await navigator.permissions?.query({name:'geolocation'}).catch(() => null);
-  if (initialAttempt !== locationAttempt || forecastRequest) return;
+  if (initialAttempt !== locationAttempt || pendingPlace) return;
   if (permission?.state === 'granted') locate(true);
   else await loadForecast(defaultPlace);
 }
