@@ -6,6 +6,22 @@
 <meta name="theme-color" content="#f2f5f4">
 <meta name="description" content="Current weather, hourly conditions, and 14-day forecasts for your location.">
 <title>Weather</title>
+<script>
+if (location.hostname === 'weather.marmonti.net') {
+  const measurementId = 'G-SX5VZ5LYD4';
+  const tag = document.createElement('script');
+  tag.async = true;
+  tag.src = 'https://www.googletagmanager.com/gtag/js?id=' + measurementId;
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function () { window.dataLayer.push(arguments); };
+  window.gtag('js', new Date());
+  window.gtag('config', measurementId, {
+    allow_google_signals: false,
+    allow_ad_personalization_signals: false
+  });
+  document.head.append(tag);
+}
+</script>
 <style>
 :root {
   color-scheme: light;
